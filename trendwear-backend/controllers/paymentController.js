@@ -4,6 +4,38 @@ const Order = require("../models/Order");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiError = require("../middleware/apiError");
 
+const PAYSTACK_URL = "https://api.paystack.co";
+const CURRENCY = "GHS";
+
+const paystackConfig = () => ({
+  headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+  timeout: 15000,
+});
+
+// Paystack works in pesewas (1 cedi = 100 pesewas).
+const amountDue = (order) => Math.round(order.totalAmount * 100);
+
+// A successful payment only counts for the order it was started for, in our
+// currency, and for at least the full amount. Without this, the reference of
+// one cheap payment could be used to mark any other order as paid.
+const paymentCoversOrder = (transaction, order) =>
+  transaction?.status === "success" &&
+  transaction.metadata?.orderId === order._id.toString() &&
+  transaction.currency === CURRENCY &&
+  Number(transaction.amount) >= amountDue(order);
+
+const markPaid = async (order, transaction) => {
+  order.paymentStatus = "paid";
+  order.paymentReference = transaction.reference;
+  await order.save();
+};
+
+const signatureMatches = (signature, expected) => {
+  const given = Buffer.from(String(signature || ""));
+  const wanted = Buffer.from(expected);
+  return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
+};
+
 const assertOwnsOrder = (order, req) => {
   if (order.user.toString() !== req.user._id.toString()) {
     throw new ApiError(403, "You do not have access to this order");
@@ -22,10 +54,11 @@ exports.initiatePayment = asyncHandler(async (req, res) => {
   }
 
   const response = await axios.post(
-    "https://api.paystack.co/transaction/initialize",
+    `${PAYSTACK_URL}/transaction/initialize`,
     {
       email,
-      amount: Math.round(order.totalAmount * 100), // kobo
+      amount: amountDue(order),
+      currency: CURRENCY,
       // Read back on the webhook so we know which order a payment belongs to.
       metadata: { orderId: order._id.toString() },
       // Computed server-side from a trusted env var, not the client-supplied
@@ -33,11 +66,7 @@ exports.initiatePayment = asyncHandler(async (req, res) => {
       // after payment.
       callback_url: `${process.env.FRONTEND_URL}/checkout/callback`,
     },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-      },
-    }
+    paystackConfig()
   );
 
   res.json(response.data);
@@ -51,15 +80,17 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
   if (!order) throw new ApiError(404, "Order not found");
   assertOwnsOrder(order, req);
 
-  const response = await axios.get(`https://api.paystack.co/transaction/verify/${reference}`, {
-    headers: {
-      Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-    },
-  });
+  const response = await axios.get(
+    `${PAYSTACK_URL}/transaction/verify/${encodeURIComponent(reference)}`,
+    paystackConfig()
+  );
 
-  if (response.data.data.status === "success") {
-    order.paymentStatus = "paid";
-    await order.save();
+  const transaction = response.data.data;
+  if (transaction?.status === "success") {
+    if (!paymentCoversOrder(transaction, order)) {
+      throw new ApiError(400, "This payment does not match the order");
+    }
+    await markPaid(order, transaction);
   }
 
   res.json(response.data);
@@ -79,7 +110,7 @@ exports.paystackWebhook = asyncHandler(async (req, res) => {
     .update(req.rawBody || Buffer.from(JSON.stringify(req.body)))
     .digest("hex");
 
-  if (!signature || signature !== expected) {
+  if (!signatureMatches(signature, expected)) {
     return res.status(401).send("Invalid signature");
   }
 
@@ -88,9 +119,10 @@ exports.paystackWebhook = asyncHandler(async (req, res) => {
     const orderId = event.data?.metadata?.orderId;
     if (orderId) {
       const order = await Order.findById(orderId);
-      if (order) {
-        order.paymentStatus = "paid";
-        await order.save();
+      if (order && paymentCoversOrder(event.data, order)) {
+        await markPaid(order, event.data);
+      } else {
+        console.warn(`Paystack payment ${event.data.reference} does not match order ${orderId}`);
       }
     }
   }

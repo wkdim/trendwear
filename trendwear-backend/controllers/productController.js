@@ -3,6 +3,12 @@ const cloudinary = require("../config/cloudinary");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiError = require("../middleware/apiError");
 
+const PRODUCT_FIELDS = ["name", "description", "price", "category", "stock", "image"];
+
+// Search text is matched literally: characters such as ( or * must not act as
+// a pattern.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 // Add Product (Admin only)
 exports.addProduct = asyncHandler(async (req, res) => {
   const { name, description, price, category, stock, image } = req.body;
@@ -27,7 +33,7 @@ exports.getProducts = asyncHandler(async (req, res) => {
 
   const filter = {};
   if (category) filter.category = category;
-  if (search) filter.name = { $regex: search, $options: "i" };
+  if (search) filter.name = { $regex: escapeRegex(String(search).slice(0, 100)), $options: "i" };
 
   const [products, total] = await Promise.all([
     Product.find(filter)
@@ -54,7 +60,10 @@ exports.getProduct = asyncHandler(async (req, res) => {
 
 // Update Product (Admin only)
 exports.updateProduct = asyncHandler(async (req, res) => {
-  const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
+  const updates = Object.fromEntries(
+    PRODUCT_FIELDS.filter((field) => field in req.body).map((field) => [field, req.body[field]])
+  );
+  const product = await Product.findByIdAndUpdate(req.params.id, updates, {
     new: true,
     runValidators: true,
   });

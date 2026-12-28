@@ -1,6 +1,6 @@
 # TrendWear GH
 
-A MERN e-commerce app: Express/Mongoose API in `trendwear-backend/`, Create React App storefront + admin panel in `trendwear-frontend/`, payments via Paystack, image hosting via Cloudinary.
+A MERN e-commerce app: Express/Mongoose API in `trendwear-backend/`, React (Vite) storefront + admin panel in `trendwear-frontend/`, payments via Paystack, image hosting via Cloudinary.
 
 ## Local setup
 
@@ -13,7 +13,7 @@ npm install
 npm run dev             # nodemon, http://localhost:5000
 ```
 
-Required env vars (see `.env.example`): `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY`, `CLOUDINARY_*`, `FRONTEND_URL` (used for CORS and for the Paystack payment `callback_url`).
+Required env vars (see `.env.example`): `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY`, `CLOUDINARY_*`, `FRONTEND_URL` (used for CORS and for the Paystack payment `callback_url`). When the API is hosted behind a proxy (Render, Railway, Nginx), also set `TRUST_PROXY=1` so rate limits count each visitor separately.
 
 Run tests with `npm test`. Most tests are self-contained; the small DB-dependent subset only runs with:
 
@@ -36,16 +36,23 @@ npm install
 npm start                # http://localhost:3000
 ```
 
-`npm run build` produces the production bundle; `npm test` runs the React Testing Library suite.
+`npm run build` writes the production bundle to `build/`; `npm test` runs the React Testing Library suite.
 
 ## Architecture notes
 
 - **Auth**: JWT bearer tokens. `protect` middleware loads the user from the DB on every request (not just the JWT payload), so `req.user._id`/`req.user.role` are always fresh.
 - **Cart**: guest carts live in `localStorage`; on login they're merged into the backend `/api/cart` and the app switches to server-backed state for the session.
-- **Checkout/payment**: placing an order (`POST /api/orders`) snapshots the cart and decrements stock; `POST /api/payments/initiate` starts a Paystack transaction; Paystack redirects to `/checkout/callback`, which calls `POST /api/payments/verify`. The `/api/payments/webhook` route is the source of truth for marking orders paid and verifies Paystack's `x-paystack-signature` HMAC before trusting anything in the body.
+- **Orders and stock**: placing an order (`POST /api/orders`) takes stock with a conditional update, so two shoppers can't buy the same last item, and saves the name and price of each product as they were at checkout.
+- **Payment**: `POST /api/payments/initiate` starts a Paystack transaction in GHS; Paystack redirects to `/checkout/callback`, which calls `POST /api/payments/verify`, and also calls `/api/payments/webhook` (signature checked). Both mark an order paid only if the payment was started for that order, in GHS, and covers the full amount. An unpaid order can be paid later from **My orders**.
 - **Admin**: `/admin` is gated client-side by role and server-side by the `admin` middleware on every admin/product-write/category-write/order-status route.
 
-## Known follow-ups (out of scope for this pass)
+- **Contact**: messages from the Contact page are stored and read in the admin area under Messages. They are not emailed.
 
-- The Contact page is client-only (no `/api/contact` endpoint yet): `nodemailer`/`EMAIL_*` config exists in the backend for this but isn't wired up.
-- Create React App's toolchain is in maintenance mode with known-vulnerable transitive dev dependencies (build-time only, not runtime). Consider migrating to Vite when there's room for it.
+## Photos
+
+The home page photos in `trendwear-frontend/src/images/` are from Unsplash, free to use under the [Unsplash License](https://unsplash.com/license): [hero](https://unsplash.com/photos/ZaXECz-Rouk), [women](https://unsplash.com/photos/6EvUrguVz7s), [men](https://unsplash.com/photos/mRhim8C5ReI), [kids](https://unsplash.com/photos/5NtjH7NjMVs). Product photos are uploaded in the admin area.
+
+## Known follow-ups
+
+- Stock taken by an order that is never paid is not put back automatically.
+- Contact messages could also be sent by email.

@@ -27,14 +27,18 @@ const loginRules = [
   body("password").notEmpty().withMessage("Password is required"),
 ];
 
-const productRules = [
+// Built fresh for each use: .optional() changes a rule in place, so sharing the
+// same rules would make the required fields optional when adding a product too.
+const buildProductRules = () => [
   body("name").trim().notEmpty().withMessage("Name is required"),
   body("price").isFloat({ gt: 0 }).withMessage("Price must be a positive number"),
   body("category").trim().notEmpty().withMessage("Category is required"),
   body("stock").optional().isInt({ min: 0 }).withMessage("Stock must be a non-negative integer"),
 ];
 
-const productUpdateRules = [isObjectId("id"), ...productRules.map((r) => r.optional())];
+const productRules = buildProductRules();
+
+const productUpdateRules = [isObjectId("id"), ...buildProductRules().map((r) => r.optional())];
 
 const categoryRules = [
   body("name").trim().notEmpty().withMessage("Category name is required"),
@@ -42,7 +46,7 @@ const categoryRules = [
 
 const cartAddRules = [
   body("productId").isMongoId().withMessage("productId must be a valid id"),
-  body("quantity").optional().isInt({ min: 1 }).withMessage("quantity must be a positive integer"),
+  body("quantity").optional().isInt({ min: 1 }).withMessage("quantity must be a positive integer").toInt(),
 ];
 
 const orderStatusRules = [
@@ -62,6 +66,17 @@ const paymentVerifyRules = [
   body("orderId").isMongoId().withMessage("orderId must be a valid id"),
 ];
 
+const messageRules = [
+  body("name").trim().notEmpty().withMessage("Name is required").isLength({ max: 100 }),
+  body("email").trim().isEmail().withMessage("A valid email is required"),
+  body("message")
+    .trim()
+    .notEmpty()
+    .withMessage("Message is required")
+    .isLength({ max: 5000 })
+    .withMessage("Message is too long"),
+];
+
 const idParamRules = [isObjectId("id")];
 
 module.exports = {
@@ -75,6 +90,7 @@ module.exports = {
   orderStatusRules,
   paymentInitiateRules,
   paymentVerifyRules,
+  messageRules,
   idParamRules,
   query,
 };

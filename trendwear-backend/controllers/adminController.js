@@ -24,6 +24,6 @@ exports.getUsers = asyncHandler(async (req, res) => {
 
 // Get all orders
 exports.getOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find().populate("user", "-passwordHash").populate("products.product");
+  const orders = await Order.find().sort({ createdAt: -1 }).populate("user", "-passwordHash").populate("products.product");
   res.json(orders);
 });

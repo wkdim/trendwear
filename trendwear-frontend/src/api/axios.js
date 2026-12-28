@@ -4,7 +4,7 @@ import axios from "axios";
 // environment) and carries the JWT automatically instead of each page
 // hardcoding http://localhost:5000 and re-reading localStorage.
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || "http://localhost:5000/api",
+  baseURL: import.meta.env.REACT_APP_API_URL || "http://localhost:5000/api",
 });
 
 api.interceptors.request.use((config) => {

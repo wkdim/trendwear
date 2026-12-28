@@ -19,4 +19,13 @@ const apiLimiter = rateLimit({
   message: { message: "Too many requests, please try again later" },
 });
 
-module.exports = { authLimiter, apiLimiter };
+// Keeps the public contact form from being flooded.
+const messageLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many messages, please try again later" },
+});
+
+module.exports = { authLimiter, apiLimiter, messageLimiter };

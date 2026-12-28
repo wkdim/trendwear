@@ -1,34 +1,61 @@
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
+const Product = require("../models/Product");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiError = require("../middleware/apiError");
 
-// Place order: validates stock against the live product records and
-// decrements it, so two customers can't oversell the same last item.
+// Takes stock only if enough is left. The check and the decrement are one
+// database operation, so two customers can't both get the last item.
+const takeStock = async ({ product, quantity }) => {
+  const result = await Product.updateOne(
+    { _id: product._id, stock: { $gte: quantity } },
+    { $inc: { stock: -quantity } }
+  );
+  return result.modifiedCount === 1;
+};
+
+const returnStock = (items) =>
+  Promise.all(
+    items.map(({ product, quantity }) =>
+      Product.updateOne({ _id: product._id }, { $inc: { stock: quantity } })
+    )
+  );
+
+// Place order: takes the stock, then saves the order with the name and price
+// of each product as they were at checkout.
 exports.placeOrder = asyncHandler(async (req, res) => {
   const cart = await Cart.findOne({ user: req.user._id }).populate("products.product");
   if (!cart || cart.products.length === 0) throw new ApiError(400, "Cart is empty");
-
-  for (const item of cart.products) {
-    if (!item.product) throw new ApiError(400, "A product in your cart no longer exists");
-    if (item.product.stock < item.quantity) {
-      throw new ApiError(400, `${item.product.name} only has ${item.product.stock} left in stock`);
-    }
+  if (cart.products.some((item) => !item.product)) {
+    throw new ApiError(400, "A product in your cart no longer exists");
   }
 
   const total = cart.products.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
-  const order = await Order.create({
-    user: req.user._id,
-    products: cart.products,
-    totalAmount: total,
-  });
+  const taken = [];
+  let order;
+  try {
+    for (const item of cart.products) {
+      if (!(await takeStock(item))) {
+        throw new ApiError(400, `Not enough ${item.product.name} left in stock`);
+      }
+      taken.push(item);
+    }
 
-  await Promise.all(
-    cart.products.map((item) =>
-      item.product.updateOne({ $inc: { stock: -item.quantity } })
-    )
-  );
+    order = await Order.create({
+      user: req.user._id,
+      products: cart.products.map(({ product, quantity }) => ({
+        product: product._id,
+        name: product.name,
+        price: product.price,
+        quantity,
+      })),
+      totalAmount: Math.round(total * 100) / 100,
+    });
+  } catch (err) {
+    await returnStock(taken);
+    throw err;
+  }
 
   cart.products = [];
   await cart.save();
@@ -38,7 +65,9 @@ exports.placeOrder = asyncHandler(async (req, res) => {
 
 // Get user orders
 exports.getMyOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find({ user: req.user._id }).populate("products.product");
+  const orders = await Order.find({ user: req.user._id })
+    .sort({ createdAt: -1 })
+    .populate("products.product");
   res.json(orders);
 });
 

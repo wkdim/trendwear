@@ -10,9 +10,12 @@ const sanitize = require("./middleware/sanitize");
 const { apiLimiter } = require("./middleware/rateLimiters");
 
 dotenv.config();
-connectDB();
 
 const app = express();
+
+// Behind a hosting proxy, set TRUST_PROXY to the number of proxies in front
+// (usually 1) so rate limits count each visitor and not the proxy itself.
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || 0);
 
 // Security & performance middleware
 app.use(helmet());
@@ -50,14 +53,16 @@ app.use("/api/categories", require("./routes/categoryRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
 app.use("/api/payments", require("./routes/paymentRoutes"));
 app.use("/api/cart", require("./routes/cartRoutes"));
+app.use("/api/messages", require("./routes/messageRoutes"));
 
 // Error Middleware
 app.use(notFound);
 app.use(errorHandler);
 
-// Tests import `app` directly (via supertest) without wanting a real port
-// bound, so only start listening when this file is run directly.
+// Tests import `app` directly (via supertest) and manage their own database
+// connection, so only connect and listen when this file is run directly.
 if (require.main === module) {
+  connectDB();
   const PORT = process.env.PORT || 5000;
   const server = app.listen(PORT, () =>
     console.log(`Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`)

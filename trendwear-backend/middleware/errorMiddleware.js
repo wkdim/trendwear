@@ -49,8 +49,8 @@ const errorHandler = (err, req, res, next) => {
 
   res.status(statusCode).json({
     message,
-    // Never leak stack traces to clients outside development.
-    stack: process.env.NODE_ENV === "production" ? undefined : err.stack,
+    // Opt-in, so a server with NODE_ENV unset doesn't leak stack traces.
+    stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
   });
 };
 
