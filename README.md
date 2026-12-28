@@ -38,6 +38,17 @@ npm start                # http://localhost:3000
 
 `npm run build` writes the production bundle to `build/`; `npm test` runs the React Testing Library suite.
 
+## Hosting on Vercel
+
+Make two Vercel projects from this repository, and a MongoDB database that Vercel can reach (for example MongoDB Atlas).
+
+1. **API**: set the root directory to `trendwear-backend`. Add the variables from `.env.example`, with `NODE_ENV=production`, `TRUST_PROXY=1` and a long random `JWT_SECRET`. Leave out `PORT`.
+2. **Shop**: set the root directory to `trendwear-frontend`. Add `REACT_APP_API_URL`, the API address ending in `/api`.
+3. In the API project, set `FRONTEND_URL` to the shop's address with no slash at the end, then redeploy.
+4. In Paystack, set the webhook address to `<API address>/api/payments/webhook`.
+
+Rate limits are counted in memory, so on Vercel each running copy of the API keeps its own count.
+
 ## Architecture notes
 
 - **Auth**: JWT bearer tokens. `protect` middleware loads the user from the DB on every request (not just the JWT payload), so `req.user._id`/`req.user.role` are always fresh.
@@ -45,7 +56,6 @@ npm start                # http://localhost:3000
 - **Orders and stock**: placing an order (`POST /api/orders`) takes stock with a conditional update, so two shoppers can't buy the same last item, and saves the name and price of each product as they were at checkout.
 - **Payment**: `POST /api/payments/initiate` starts a Paystack transaction in GHS; Paystack redirects to `/checkout/callback`, which calls `POST /api/payments/verify`, and also calls `/api/payments/webhook` (signature checked). Both mark an order paid only if the payment was started for that order, in GHS, and covers the full amount. An unpaid order can be paid later from **My orders**.
 - **Admin**: `/admin` is gated client-side by role and server-side by the `admin` middleware on every admin/product-write/category-write/order-status route.
-
 - **Contact**: messages from the Contact page are stored and read in the admin area under Messages. They are not emailed.
 
 ## Photos

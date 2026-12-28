@@ -1,5 +1,6 @@
 const express = require("express");
 const dotenv = require("dotenv");
+const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
@@ -45,6 +46,19 @@ app.use("/api", apiLimiter);
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
+// On Vercel this file is imported and not run, so the database is connected on
+// the first request. Later requests reuse that connection.
+if (process.env.VERCEL) {
+  let connecting = null; // shared, so requests arriving together all wait
+  app.use(async (req, res, next) => {
+    if (mongoose.connection.readyState !== 1) {
+      connecting = connecting || connectDB().finally(() => (connecting = null));
+      await connecting;
+    }
+    next();
+  });
+}
+
 // Routes
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/products", require("./routes/productRoutes"));
@@ -60,7 +74,7 @@ app.use(notFound);
 app.use(errorHandler);
 
 // Tests import `app` directly (via supertest) and manage their own database
-// connection, so only connect and listen when this file is run directly.
+// connection, so only listen when this file is run directly.
 if (require.main === module) {
   connectDB();
   const PORT = process.env.PORT || 5000;

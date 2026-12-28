@@ -147,7 +147,7 @@ function ProductsManager() {
           accept="image/*"
           onChange={handleImageUpload}
           disabled={uploading}
-          hint={uploading ? "Uploading..." : "Up to 5 MB"}
+          hint={uploading ? "Uploading..." : "Up to 4 MB"}
         />
         {form.image && <img src={form.image} alt="Chosen product" style={{ height: 96 }} />}
         <div className="full row" style={{ justifyContent: "flex-start" }}>
