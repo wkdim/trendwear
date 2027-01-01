@@ -101,6 +101,9 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
 // header. Without checking it, anyone who finds this URL could POST a
 // fake "charge.success" event and mark any order as paid for free.
 exports.paystackWebhook = asyncHandler(async (req, res) => {
+  // An empty key is one anybody can sign with.
+  if (!process.env.PAYSTACK_SECRET_KEY) throw new ApiError(503, "Payments are not set up");
+
   const signature = req.headers["x-paystack-signature"];
   // Signed over the exact raw bytes Paystack sent (captured by the
   // express.json `verify` hook in server.js); re-serializing the parsed
