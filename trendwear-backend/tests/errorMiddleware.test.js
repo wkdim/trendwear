@@ -27,14 +27,17 @@ describe("errorHandler", () => {
     process.env.NODE_ENV = originalEnv;
   });
 
-  it("defaults unlabelled errors to 500", () => {
+  it("defaults unlabelled errors to 500 and keeps the details private", () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
     const res = mockRes();
     errorHandler(new Error("boom"), {}, res, jest.fn());
 
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "boom" })
+      expect.objectContaining({ message: "Something went wrong. Please try again." })
     );
+    expect(log).toHaveBeenCalled(); // but not lost
+    log.mockRestore();
   });
 
   it("respects a custom statusCode (e.g. from ApiError)", () => {

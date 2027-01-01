@@ -35,6 +35,9 @@ const errorHandler = (err, req, res, next) => {
       .join(", ");
   }
 
+  // A file that is too big, or sent in the wrong field
+  if (err.name === "MulterError") statusCode = 400;
+
   // Malformed or expired JWT
   if (err.name === "JsonWebTokenError") {
     statusCode = 401;
@@ -46,6 +49,12 @@ const errorHandler = (err, req, res, next) => {
   }
 
   if (statusCode < 400) statusCode = 500;
+
+  // Unexpected faults can name hosts, tables or files: log them, don't send them.
+  if (statusCode === 500) {
+    console.error(err);
+    if (process.env.NODE_ENV !== "development") message = "Something went wrong. Please try again.";
+  }
 
   res.status(statusCode).json({
     message,

@@ -19,12 +19,12 @@ const isObjectId = (field, location = param) =>
 const registerRules = [
   body("name").trim().notEmpty().withMessage("Name is required"),
   body("email").trim().isEmail().withMessage("A valid email is required").normalizeEmail(),
-  body("password").isLength({ min: 6 }).withMessage("Password must be at least 6 characters"),
+  body("password").isString().isLength({ min: 6 }).withMessage("Password must be at least 6 characters"),
 ];
 
 const loginRules = [
   body("email").trim().isEmail().withMessage("A valid email is required").normalizeEmail(),
-  body("password").notEmpty().withMessage("Password is required"),
+  body("password").isString().notEmpty().withMessage("Password is required"),
 ];
 
 // Built fresh for each use: .optional() changes a rule in place, so sharing the
