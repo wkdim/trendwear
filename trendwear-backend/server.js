@@ -12,6 +12,13 @@ const { apiLimiter } = require("./middleware/rateLimiters");
 
 dotenv.config();
 
+// Whoever knows this secret can sign in as anyone, and the one in .env.example
+// is public.
+const { JWT_SECRET = "", NODE_ENV } = process.env;
+if (NODE_ENV === "production" && (JWT_SECRET.length < 32 || JWT_SECRET === "replace-with-a-long-random-string")) {
+  throw new Error("JWT_SECRET must be a random string of at least 32 characters in production");
+}
+
 const app = express();
 
 // Behind a hosting proxy, set TRUST_PROXY to the number of proxies in front
