@@ -12,9 +12,12 @@ const orderSchema = new mongoose.Schema({
     }
   ],
   totalAmount: { type: Number, required: true },
-  status: { type: String, enum: ["pending", "shipped", "delivered"], default: "pending" },
+  status: { type: String, enum: ["pending", "shipped", "delivered", "cancelled"], default: "pending" },
   paymentStatus: { type: String, enum: ["unpaid", "paid"], default: "unpaid" },
   paymentReference: { type: String },
 }, { timestamps: true });
+
+// For finding unpaid orders that have held their stock too long.
+orderSchema.index({ paymentStatus: 1, status: 1, createdAt: 1 });
 
 module.exports = mongoose.model("Order", orderSchema);

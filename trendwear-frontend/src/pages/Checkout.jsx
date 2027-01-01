@@ -34,7 +34,7 @@ function Checkout() {
       // The order exists and the cart is now empty, so carry on from My orders.
       refresh();
       navigate("/orders", {
-        state: { error: "Your order is saved, but the payment page did not open. Press Pay now to try again." },
+        state: { error: "Your order is saved, but the payment page did not open. Press Pay now within an hour to keep your items." },
       });
     }
   };

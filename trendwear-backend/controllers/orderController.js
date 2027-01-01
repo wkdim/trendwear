@@ -1,46 +1,36 @@
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
-const Product = require("../models/Product");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiError = require("../middleware/apiError");
-
-// Takes stock only if enough is left. The check and the decrement are one
-// database operation, so two customers can't both get the last item.
-const takeStock = async ({ product, quantity }) => {
-  const result = await Product.updateOne(
-    { _id: product._id, stock: { $gte: quantity } },
-    { $inc: { stock: -quantity } }
-  );
-  return result.modifiedCount === 1;
-};
-
-const returnStock = (items) =>
-  Promise.all(
-    items.map(({ product, quantity }) =>
-      Product.updateOne({ _id: product._id }, { $inc: { stock: quantity } })
-    )
-  );
+const { takeAllStock, returnStock } = require("../middleware/orderStock");
 
 // Place order: takes the stock, then saves the order with the name and price
 // of each product as they were at checkout.
 exports.placeOrder = asyncHandler(async (req, res) => {
-  const cart = await Cart.findOne({ user: req.user._id }).populate("products.product");
-  if (!cart || cart.products.length === 0) throw new ApiError(400, "Cart is empty");
-  if (cart.products.some((item) => !item.product)) {
-    throw new ApiError(400, "A product in your cart no longer exists");
-  }
+  // Empties the cart and returns what was in it, in one database operation, so
+  // pressing the button twice can't order the same cart twice.
+  const cart = await Cart.findOneAndUpdate(
+    { user: req.user._id, "products.0": { $exists: true } },
+    { $set: { products: [] } }
+  );
+  if (!cart) throw new ApiError(400, "Cart is empty");
+  const lines = cart.toObject().products;
 
-  const total = cart.products.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-
-  const taken = [];
+  let taken = [];
   let order;
   try {
-    for (const item of cart.products) {
-      if (!(await takeStock(item))) {
-        throw new ApiError(400, `Not enough ${item.product.name} left in stock`);
-      }
-      taken.push(item);
+    await cart.populate("products.product");
+    if (cart.products.some((item) => !item.product)) {
+      throw new ApiError(400, "A product in your cart no longer exists");
     }
+    const total = cart.products.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+    const soldOut = await takeAllStock(lines);
+    if (soldOut) {
+      const { product } = cart.products.find((item) => item.product._id.equals(soldOut.product));
+      throw new ApiError(400, `Not enough ${product.name} left in stock`);
+    }
+    taken = lines;
 
     order = await Order.create({
       user: req.user._id,
@@ -54,11 +44,9 @@ exports.placeOrder = asyncHandler(async (req, res) => {
     });
   } catch (err) {
     await returnStock(taken);
+    await Cart.updateOne({ _id: cart._id }, { $push: { products: { $each: lines } } });
     throw err;
   }
-
-  cart.products = [];
-  await cart.save();
 
   res.status(201).json(order);
 });
@@ -73,11 +61,14 @@ exports.getMyOrders = asyncHandler(async (req, res) => {
 
 // Update order status (Admin)
 exports.updateOrderStatus = asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.id);
-  if (!order) throw new ApiError(404, "Order not found");
+  if (!(await Order.exists({ _id: req.params.id }))) throw new ApiError(404, "Order not found");
 
-  order.status = req.body.status || order.status;
-  await order.save();
+  const order = await Order.findOneAndUpdate(
+    { _id: req.params.id, status: { $ne: "cancelled" } },
+    { status: req.body.status },
+    { returnDocument: "after" }
+  );
+  if (!order) throw new ApiError(400, "This order was cancelled and its stock put back");
 
   res.json(order);
 });

@@ -52,12 +52,13 @@ function Orders() {
       ) : (
         orders.map((order) => {
           const paid = order.paymentStatus === "paid";
+          const cancelled = order.status === "cancelled";
           return (
             <article className="order" key={order._id}>
               <header>
                 <h2>{new Date(order.createdAt).toLocaleDateString("en-GB", { dateStyle: "long" })}</h2>
-                <span className={`tag ${paid ? "good" : "wait"}`}>
-                  {paid ? DELIVERY[order.status] : "Not paid"}
+                <span className={`tag ${paid && !cancelled ? "good" : "wait"}`}>
+                  {cancelled ? "Cancelled" : paid ? DELIVERY[order.status] : "Not paid"}
                 </span>
               </header>
               <ul className="lines plain">
@@ -78,7 +79,14 @@ function Orders() {
                 <span>Total</span>
                 <span>{formatMoney(order.totalAmount)}</span>
               </p>
-              {!paid && (
+              {cancelled && (
+                <p className="muted">
+                  {paid
+                    ? "Your payment arrived after these items sold out. The shop owes you a refund."
+                    : "This was not paid within an hour, so the items went back on sale."}
+                </p>
+              )}
+              {!paid && !cancelled && (
                 <button className="btn" disabled={paying !== null} onClick={() => handlePay(order)}>
                   {paying === order._id ? "Opening Paystack..." : "Pay now"}
                 </button>

@@ -65,12 +65,12 @@ function OrdersManager() {
                   </td>
                   <td className="num">{formatMoney(order.totalAmount)}</td>
                   <td>
-                    <span className={`tag ${order.paymentStatus === "paid" ? "good" : "wait"}`}>
-                      {order.paymentStatus === "paid" ? "Paid" : "Not paid"}
+                    <span className={`tag ${order.paymentStatus === "paid" && order.status !== "cancelled" ? "good" : "wait"}`}>
+                      {order.paymentStatus !== "paid" ? "Not paid" : order.status === "cancelled" ? "Refund due" : "Paid"}
                     </span>
                   </td>
                   <td>
-                    <select
+                    {order.status === "cancelled" ? "Cancelled" : <select
                       className="cell-select"
                       aria-label={`Delivery status for ${order.user?.name || "this order"}`}
                       value={order.status}
@@ -79,7 +79,7 @@ function OrdersManager() {
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>
                       ))}
-                    </select>
+                    </select>}
                   </td>
                 </tr>
               ))}

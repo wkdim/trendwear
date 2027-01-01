@@ -15,11 +15,12 @@ const {
   idParamRules,
   validate,
 } = require("../middleware/validators");
+const { freshStock } = require("../middleware/orderStock");
 
 const router = express.Router();
 
-router.get("/", getProducts);
-router.get("/:id", idParamRules, validate, getProduct);
+router.get("/", freshStock, getProducts);
+router.get("/:id", idParamRules, validate, freshStock, getProduct);
 
 router.post("/", protect, admin, productRules, validate, addProduct);
 router.post(

@@ -3,6 +3,7 @@ const axios = require("axios");
 const Order = require("../models/Order");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiError = require("../middleware/apiError");
+const { takeAllStock } = require("../middleware/orderStock");
 
 const PAYSTACK_URL = "https://api.paystack.co";
 const CURRENCY = "GHS";
@@ -24,10 +25,19 @@ const paymentCoversOrder = (transaction, order) =>
   transaction.currency === CURRENCY &&
   Number(transaction.amount) >= amountDue(order);
 
-const markPaid = async (order, transaction) => {
-  order.paymentStatus = "paid";
-  order.paymentReference = transaction.reference;
-  await order.save();
+// Paystack tells us twice (the shopper's return and the webhook), so only the
+// first one counts.
+const markPaid = async ({ _id }, transaction) => {
+  const before = await Order.findOneAndUpdate(
+    { _id, paymentStatus: "unpaid" },
+    { paymentStatus: "paid", paymentReference: transaction.reference }
+  );
+  // Paid after the order was cancelled for waiting too long: bring it back if
+  // the items are still there. If not it stays cancelled but paid, which the
+  // admin sees as a refund to make.
+  if (before?.status === "cancelled" && !(await takeAllStock(before.products))) {
+    await Order.updateOne({ _id }, { status: "pending" });
+  }
 };
 
 const signatureMatches = (signature, expected) => {
@@ -51,6 +61,9 @@ exports.initiatePayment = asyncHandler(async (req, res) => {
 
   if (order.paymentStatus === "paid") {
     throw new ApiError(400, "Order has already been paid for");
+  }
+  if (order.status === "cancelled") {
+    throw new ApiError(400, "This order was cancelled because it was not paid within an hour. Please order again.");
   }
 
   const response = await axios.post(
@@ -93,7 +106,8 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
     await markPaid(order, transaction);
   }
 
-  res.json(response.data);
+  const { status } = await Order.findById(orderId);
+  res.json({ ...response.data, orderCancelled: status === "cancelled" });
 });
 
 // Paystack Webhook: Paystack signs every webhook request with

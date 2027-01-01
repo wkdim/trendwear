@@ -25,7 +25,10 @@ function PaymentCallback() {
     api
       .post("/payments/verify", { reference, orderId })
       .then(({ data }) => {
-        if (data.data?.status === "success") {
+        if (data.orderCancelled) {
+          setStatus("failed");
+          setMessage("You were charged, but the items sold out before your payment arrived. The shop owes you a refund.");
+        } else if (data.data?.status === "success") {
           setStatus("success");
           clearGuestCart();
           refresh();
@@ -52,7 +55,7 @@ function PaymentCallback() {
         </>
       ) : (
         <>
-          <h1>We could not confirm your payment</h1>
+          <h1>There is a problem with your payment</h1>
           <p>{message}</p>
         </>
       )}
